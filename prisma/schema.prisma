@@ -1,0 +1,69 @@
+// Prisma schema for credit system
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String        @id @default(cuid())
+  email             String        @unique
+  passwordHash      String
+  credits           Int           @default(0)
+  totalSpent        Float         @default(0)
+  stripeCustomerId  String?       @unique
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  transactions      Transaction[]
+  messages          Message[]
+
+  @@index([email])
+}
+
+model Transaction {
+  id              String   @id @default(cuid())
+  userId          String
+  actionId        String   @unique  // For idempotency
+  type            String   // 'purchase' or 'deduction'
+  amount          Float?   // Stripe payment amount (for purchases)
+  creditsDelta    Int      // Positive for purchase, negative for deduction
+  stripePaymentId String?  // Stripe checkout session ID or payment intent
+  jobId           String?  // For job-related deductions
+  metadata        Json?    // Additional data (source, etc.)
+  createdAt       DateTime @default(now())
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([actionId])
+  @@index([type])
+}
+
+model Job {
+  id          String    @id @default(cuid())
+  title       String
+  description String    @db.Text
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  messages    Message[]
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  jobId     String
+  userId    String
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+  @@index([userId])
+}
