@@ -22,12 +22,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 })
     }
 
-    // TODO: Create or retrieve Stripe customer
-    // TODO: Create checkout session with metadata.credits
+    // Create or retrieve Stripe customer
+    let customerId = user.stripeCustomerId
 
+    if (!customerId) {
+      // Create new Stripe customer
+      const customer = await stripe.customers.create({
+        email: user.email,
+        metadata: { userId: user.id }
+      })
+      customerId = customer.id
+
+      // Save customer ID to user record
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { stripeCustomerId: customerId }
+      })
+    }
+
+    // Create checkout session with metadata.credits
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       payment_method_types: ['card'],
+      customer: customerId,
+      customer_update: {
+        address: 'auto'
+      },
       line_items: [{ price: priceId, quantity: 1 }],
       metadata: { credits: credits.toString(), userId: user.id },
       success_url: `${process.env.NEXT_PUBLIC_APP_URL}/dashboard?success=true`,
